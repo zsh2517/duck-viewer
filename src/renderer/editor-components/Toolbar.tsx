@@ -20,7 +20,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   return (
     <div className="bg-white border-b border-gray-200 p-3 flex gap-3 items-center shadow-sm">
       <button onClick={onOpenFile} className="btn btn-primary">
-        打开文件1
+        打开文件
       </button>
       <button 
         onClick={onSaveFile} 

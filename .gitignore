@@ -45,3 +45,5 @@ Thumbs.db
 # Electron specific
 out/
 app/
+
+temp/

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Toolbar } from './components/Toolbar';
-import { Editor } from './components/Editor';
-import { StatusBar } from './components/StatusBar';
-import { Notification } from './components/Notification';
+import { Toolbar } from './editor-components/Toolbar';
+import { Editor } from './editor-components/Editor';
+import { StatusBar } from './editor-components/StatusBar';
+import { Notification } from './editor-components/Notification';
 
 interface NotificationState {
   message: string;
