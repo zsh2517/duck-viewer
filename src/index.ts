@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, dialog } from 'electron';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import fs from 'fs/promises';
+import { autoLoadCSVIntoView, executeQuery } from './duckdb/index.js';
 
 // 获取当前模块的目录路径（ESM 模式下的 __dirname 替代方案）
 const __filename = fileURLToPath(import.meta.url);
@@ -86,6 +87,22 @@ ipcMain.handle('open-file-dialog', async () => {
     return { success: false, error: 'No file selected' };
 });
 
+ipcMain.handle('open-csv-file-dialog', async () => {
+    const result = await dialog.showOpenDialog({
+        properties: ['openFile'],
+        filters: [
+            { name: 'CSV Files', extensions: ['csv'] },
+            { name: 'All Files', extensions: ['*'] }
+        ]
+    });
+
+    if (!result.canceled && result.filePaths.length > 0) {
+        const filePath = result.filePaths[0];
+        return { success: true, filePath };
+    }
+    return { success: false, error: 'No file selected' };
+});
+
 ipcMain.handle('save-file', async (_, content: string) => {
     if (currentFilePath) {
         try {
@@ -130,6 +147,31 @@ ipcMain.handle('open-specific-file', async (_, filePath: string) => {
         const content = await fs.readFile(resolvedPath, 'utf-8');
         currentFilePath = resolvedPath;
         return { success: true, filePath: resolvedPath, content };
+    } catch (error) {
+        return { success: false, error: (error as Error).message };
+    }
+});
+
+// DuckDB 相关的 IPC 处理程序
+ipcMain.handle('duckdb-load-csv', async (_, filePath: string, tableName: string) => {
+    try {
+        await autoLoadCSVIntoView(filePath, tableName);
+        return { success: true };
+    } catch (error) {
+        return { success: false, error: (error as Error).message };
+    }
+});
+
+ipcMain.handle('duckdb-execute-query', async (_, query: string) => {
+    try {
+        const result = await executeQuery(query);
+        const rows = result.getRows();
+        // 从第一行数据中获取列名
+        const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
+        const r = { success: true, data: rows, columns };
+        console.log('Query Result:', r);
+        return r;
+        // return JSON.parse(JSON.stringify(d));
     } catch (error) {
         return { success: false, error: (error as Error).message };
     }
