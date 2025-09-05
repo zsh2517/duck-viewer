@@ -24,9 +24,15 @@ const createWindow = (): BrowserWindow => {
         }
     });
 
-    // 加载 HTML 文件
-    const htmlPath = path.join(__dirname, '..', 'index.html');
-    win.loadFile(htmlPath);
+    // 加载页面
+    if (isDev) {
+        // 开发模式下加载 Vite 开发服务器
+        win.loadURL('http://localhost:3000');
+    } else {
+        // 生产模式下加载构建后的文件
+        const htmlPath = path.join(__dirname, 'renderer', 'index.html');
+        win.loadFile(htmlPath);
+    }
 
     // 开发模式下自动打开开发者工具
     if (isDev) {

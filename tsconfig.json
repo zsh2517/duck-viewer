@@ -23,6 +23,7 @@
   "exclude": [
     "node_modules",
     "dist",
-    "src/preload.ts"
+    "src/preload.ts",
+    "src/renderer/**/*"
   ]
 }

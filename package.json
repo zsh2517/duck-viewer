@@ -8,20 +8,34 @@
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^24.3.1",
+    "@types/react": "^19.1.12",
+    "@types/react-dom": "^19.1.9",
+    "@vitejs/plugin-react": "^5.0.2",
+    "autoprefixer": "^10.4.21",
     "concurrently": "^9.2.1",
     "electron": "^38.0.0",
     "nodemon": "^3.1.10",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.0",
     "tsx": "^4.20.5",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "vite": "^7.1.4"
   },
   "scripts": {
-    "build": "yarn build:main && yarn build:preload",
+    "build": "yarn build:main && yarn build:preload && yarn build:renderer",
     "build:main": "tsc --project tsconfig.json",
     "build:preload": "tsc --project tsconfig.preload.json",
-    "dev": "concurrently \"yarn build:main --watch\" \"yarn build:preload --watch\" \"nodemon --exec 'NODE_ENV=development electron .' --watch dist --ext js --delay 1000ms\"",
+    "build:renderer": "vite build",
+    "dev": "concurrently \"yarn build:main --watch\" \"yarn build:preload --watch\" \"yarn dev:renderer\" \"yarn dev:electron\"",
+    "dev:renderer": "vite dev",
+    "dev:electron": "nodemon --exec 'NODE_ENV=development electron .' --watch dist/index.js --watch dist/preload.js --delay 2000ms",
     "start": "yarn build && electron .",
     "start:dev": "NODE_ENV=development yarn dev",
     "clean": "rm -rf dist",
-    "type-check": "tsc --noEmit && tsc --project tsconfig.preload.json --noEmit"
+    "type-check": "tsc --noEmit && tsc --project tsconfig.preload.json --noEmit && tsc --project tsconfig.renderer.json --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
   }
 }
