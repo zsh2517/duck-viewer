@@ -1,7 +1,7 @@
 {
-  "name": "duck-viewer",
+  "name": "duck-text-editor",
   "version": "0.0.1",
-  "description": "A table viewer (no edit) based on duckdb and electron.",
+  "description": "A modern text editor built with Electron and TypeScript.",
   "type": "module",
   "main": "dist/index.js",
   "author": "zsh2517",
@@ -15,11 +15,13 @@
     "typescript": "^5.9.2"
   },
   "scripts": {
-    "build": "tsc",
-    "dev": "concurrently \"tsc --watch\" \"nodemon --exec 'NODE_ENV=development electron .' --watch dist --ext js\"",
+    "build": "yarn build:main && yarn build:preload",
+    "build:main": "tsc --project tsconfig.json",
+    "build:preload": "tsc --project tsconfig.preload.json",
+    "dev": "concurrently \"yarn build:main --watch\" \"yarn build:preload --watch\" \"nodemon --exec 'NODE_ENV=development electron .' --watch dist --ext js --delay 1000ms\"",
     "start": "yarn build && electron .",
     "start:dev": "NODE_ENV=development yarn dev",
     "clean": "rm -rf dist",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit && tsc --project tsconfig.preload.json --noEmit"
   }
 }

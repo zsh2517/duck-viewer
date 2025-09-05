@@ -1,6 +1,7 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog } from 'electron';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import fs from 'fs/promises';
 
 // 获取当前模块的目录路径（ESM 模式下的 __dirname 替代方案）
 const __filename = fileURLToPath(import.meta.url);
@@ -9,15 +10,17 @@ const __dirname = path.dirname(__filename);
 // 开发模式检测
 const isDev = process.env.NODE_ENV === 'development';
 
-const createWindow = (): void => {
+// 全局变量存储当前打开的文件路径
+let currentFilePath: string | null = null;
+
+const createWindow = (): BrowserWindow => {
     const win = new BrowserWindow({
         width: 1200,
         height: 800,
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
-            // 开发模式下启用开发者工具
-            devTools: isDev
+            preload: path.join(__dirname, 'preload.js')
         }
     });
 
@@ -29,10 +32,22 @@ const createWindow = (): void => {
     if (isDev) {
         win.webContents.openDevTools();
     }
+
+    return win;
 };
 
 app.whenReady().then(() => {
-    createWindow();
+    const mainWindow = createWindow();
+
+    // 处理启动参数
+    const args = process.argv.slice(2);
+    if (args.length > 0) {
+        const filePath = path.resolve(args[0]);
+        // 向渲染进程发送要打开的文件路径
+        mainWindow.webContents.once('did-finish-load', () => {
+            mainWindow.webContents.send('open-file-from-args', filePath);
+        });
+    }
 
     // macOS 特有的行为：当所有窗口关闭时，应用不会退出
     app.on('activate', () => {
@@ -40,6 +55,78 @@ app.whenReady().then(() => {
             createWindow();
         }
     });
+});
+
+// IPC 处理程序
+ipcMain.handle('open-file-dialog', async () => {
+    const result = await dialog.showOpenDialog({
+        properties: ['openFile'],
+        filters: [
+            { name: 'Text Files', extensions: ['txt', 'md', 'js', 'ts', 'json', 'html', 'css'] },
+            { name: 'All Files', extensions: ['*'] }
+        ]
+    });
+
+    if (!result.canceled && result.filePaths.length > 0) {
+        const filePath = result.filePaths[0];
+        currentFilePath = filePath;
+        try {
+            const content = await fs.readFile(filePath, 'utf-8');
+            return { success: true, filePath, content };
+        } catch (error) {
+            return { success: false, error: (error as Error).message };
+        }
+    }
+    return { success: false, error: 'No file selected' };
+});
+
+ipcMain.handle('save-file', async (_, content: string) => {
+    if (currentFilePath) {
+        try {
+            await fs.writeFile(currentFilePath, content, 'utf-8');
+            return { success: true, filePath: currentFilePath };
+        } catch (error) {
+            return { success: false, error: (error as Error).message };
+        }
+    } else {
+        return { success: false, error: 'No file is currently open' };
+    }
+});
+
+ipcMain.handle('save-file-as', async (_, content: string) => {
+    const result = await dialog.showSaveDialog({
+        filters: [
+            { name: 'Text Files', extensions: ['txt'] },
+            { name: 'All Files', extensions: ['*'] }
+        ]
+    });
+
+    if (!result.canceled && result.filePath) {
+        try {
+            await fs.writeFile(result.filePath, content, 'utf-8');
+            currentFilePath = result.filePath;
+            return { success: true, filePath: result.filePath };
+        } catch (error) {
+            return { success: false, error: (error as Error).message };
+        }
+    }
+    return { success: false, error: 'Save canceled' };
+});
+
+ipcMain.handle('close-file', async () => {
+    currentFilePath = null;
+    return { success: true };
+});
+
+ipcMain.handle('open-specific-file', async (_, filePath: string) => {
+    try {
+        const resolvedPath = path.resolve(filePath);
+        const content = await fs.readFile(resolvedPath, 'utf-8');
+        currentFilePath = resolvedPath;
+        return { success: true, filePath: resolvedPath, content };
+    } catch (error) {
+        return { success: false, error: (error as Error).message };
+    }
 });
 
 // 当所有窗口关闭时退出应用（除了在 macOS 上）
