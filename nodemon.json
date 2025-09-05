@@ -1,0 +1,13 @@
+{
+  "watch": ["dist"],
+  "ext": "js",
+  "exec": "electron .",
+  "env": {
+    "NODE_ENV": "development"
+  },
+  "ignore": [
+    "node_modules",
+    "src",
+    "*.test.js"
+  ]
+}
