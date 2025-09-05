@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, dialog } from 'electron';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import fs from 'fs/promises';
-import { autoLoadCSVIntoView, executeQuery } from './duckdb/index.js';
+import { autoLoadCSVIntoView, executeQuery, loadCSVIntoTable, getCSVInfo, executePagedQuery } from './duckdb/index.js';
 
 // 获取当前模块的目录路径（ESM 模式下的 __dirname 替代方案）
 const __filename = fileURLToPath(import.meta.url);
@@ -171,7 +171,38 @@ ipcMain.handle('duckdb-execute-query', async (_, query: string) => {
         const r = { success: true, data: rows, columns };
         console.log('Query Result:', r);
         return r;
-        // return JSON.parse(JSON.stringify(d));
+    } catch (error) {
+        return { success: false, error: (error as Error).message };
+    }
+});
+
+// 新增：获取 CSV 文件信息
+ipcMain.handle('duckdb-get-csv-info', async (_, filePath: string) => {
+    try {
+        const info = await getCSVInfo(filePath);
+        return { success: true, info };
+    } catch (error) {
+        return { success: false, error: (error as Error).message };
+    }
+});
+
+// 新增：加载 CSV 到表（全部载入）
+ipcMain.handle('duckdb-load-csv-to-table', async (_, filePath: string, tableName: string) => {
+    try {
+        await loadCSVIntoTable(filePath, tableName);
+        return { success: true };
+    } catch (error) {
+        return { success: false, error: (error as Error).message };
+    }
+});
+
+// 新增：分页查询
+ipcMain.handle('duckdb-execute-paged-query', async (_, tableName: string, offset: number, limit: number) => {
+    try {
+        const result = await executePagedQuery(tableName, offset, limit);
+        const rows = result.getRows();
+        const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
+        return { success: true, data: rows, columns };
     } catch (error) {
         return { success: false, error: (error as Error).message };
     }

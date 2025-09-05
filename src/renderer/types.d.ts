@@ -11,7 +11,10 @@ declare global {
       onOpenFileFromArgs: (callback: (filePath: string) => void) => void;
       duckdb: {
         loadCsv: (filePath: string, tableName: string) => Promise<{ success: boolean; error?: string }>;
+        loadCsvToTable: (filePath: string, tableName: string) => Promise<{ success: boolean; error?: string }>;
         executeQuery: (query: string) => Promise<{ success: boolean; data?: any[]; columns?: string[]; error?: string }>;
+        executePagedQuery: (tableName: string, offset: number, limit: number) => Promise<{ success: boolean; data?: any[]; columns?: string[]; error?: string }>;
+        getCsvInfo: (filePath: string) => Promise<{ success: boolean; info?: { estimatedRows: number; isSmallFile: boolean }; error?: string }>;
       };
     };
   }

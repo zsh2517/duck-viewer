@@ -28,6 +28,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // DuckDB 相关 API
     duckdb: {
         loadCsv: (filePath: string, tableName: string) => ipcRenderer.invoke('duckdb-load-csv', filePath, tableName),
-        executeQuery: (query: string) => ipcRenderer.invoke('duckdb-execute-query', query)
+        loadCsvToTable: (filePath: string, tableName: string) => ipcRenderer.invoke('duckdb-load-csv-to-table', filePath, tableName),
+        executeQuery: (query: string) => ipcRenderer.invoke('duckdb-execute-query', query),
+        executePagedQuery: (tableName: string, offset: number, limit: number) => ipcRenderer.invoke('duckdb-execute-paged-query', tableName, offset, limit),
+        getCsvInfo: (filePath: string) => ipcRenderer.invoke('duckdb-get-csv-info', filePath)
     }
 });

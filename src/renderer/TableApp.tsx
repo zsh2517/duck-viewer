@@ -7,12 +7,18 @@ interface NotificationState {
   show: boolean;
 }
 
+interface DataInfo {
+  totalRows: number;
+  isTableMode: boolean; // true = 全部载入, false = view模式
+}
+
 export const App: React.FC = () => {
-    const [data, setData] = useState<any[]>([]);
+    const [data, setData] = useState<any[]>([]); // 内存模式直接存储所有数据
     const [columns, setColumns] = useState<GridColumn[]>([]);
     const [currentFilePath, setCurrentFilePath] = useState<string | null>(null);
     const [tableName, setTableName] = useState<string>('csv_data');
     const [isLoading, setIsLoading] = useState(false);
+    const [dataInfo, setDataInfo] = useState<DataInfo | null>(null);
     const [notification, setNotification] = useState<NotificationState>({
         message: '',
         type: 'success',
@@ -62,16 +68,15 @@ export const App: React.FC = () => {
                 const fileName = result.filePath.split('/').pop()?.replace(/\.[^/.]+$/, '') || 'data';
                 const uniqueTableName = `${fileName}_${Date.now()}`;
                 setTableName(uniqueTableName);
-                
-                // 加载 CSV 到 DuckDB
-                const loadResult = await window.electronAPI.duckdb.loadCsv(result.filePath, uniqueTableName);
-                
+
+                // 先尝试全部载入到表（内存模式）
+                const loadResult = await window.electronAPI.duckdb.loadCsvToTable(result.filePath, uniqueTableName);
                 if (loadResult.success) {
-                    // 查询数据
-                    await loadData(uniqueTableName);
-                    showNotification(`CSV 文件已成功加载: ${fileName}`);
+                    // 加载所有数据
+                    await loadAllData(uniqueTableName);
+                    showNotification(`CSV 文件已全部载入内存: ${fileName}`);
                 } else {
-                    showNotification(`加载 CSV 文件失败: ${loadResult.error}`, 'error');
+                    showNotification(`载入文件失败: ${loadResult.error}`, 'error');
                 }
             } else {
                 showNotification(result.error || '未选择文件', 'error');
@@ -82,54 +87,66 @@ export const App: React.FC = () => {
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [showNotification]);
 
-    // 加载数据
-    const loadData = useCallback(async (tableNameToLoad: string) => {
+    // 加载所有数据到内存
+    const loadAllData = useCallback(async (tableNameToUse: string) => {
         try {
-            setIsLoading(true);
-            const queryResult = await window.electronAPI.duckdb.executeQuery(`SELECT * FROM ${tableNameToLoad} LIMIT 10000`);
+            console.log('Loading all data from table:', tableNameToUse);
+            
+            // 查询所有数据
+            const queryResult = await window.electronAPI.duckdb.executeQuery(`SELECT * FROM ${tableNameToUse} ORDER BY duck_index`);
+            console.log('Query result:', queryResult);
             
             if (queryResult.success && queryResult.data && queryResult.columns) {
-                setData(queryResult.data);
+                // 过滤掉 duck_index 列
+                const filteredColumns = queryResult.columns.filter(colName => colName !== 'duck_index');
                 
-                // 创建列定义
-                const gridColumns: GridColumn[] = [
-                    {
-                        title: "行号",
-                        id: "rowidx",
-                        width: 80,
-                    },
-                    ...queryResult.columns.map(colName => ({
-                        title: colName,
-                        id: colName,
-                        width: 150,
-                    }))
-                ];
+                // 处理数据，移除 duck_index 字段
+                const processedData = queryResult.data.map(row => {
+                    const { duck_index, ...rest } = row;
+                    return rest;
+                });
+                
+                console.log('Processed data sample:', processedData.slice(0, 3));
+                console.log('Filtered columns:', filteredColumns);
+                
+                setData(processedData);
+                setDataInfo({
+                    totalRows: processedData.length,
+                    isTableMode: true
+                });
+                
+                // 设置列定义
+                const gridColumns: GridColumn[] = filteredColumns.map(colName => ({
+                    title: colName,
+                    id: colName,
+                    width: 150,
+                }));
                 setColumns(gridColumns);
+                
             } else {
                 showNotification(`查询数据失败: ${queryResult.error}`, 'error');
             }
         } catch (error) {
-            showNotification('查询数据时发生错误', 'error');
-            console.error(error);
-        } finally {
-            setIsLoading(false);
+            console.error('Error loading all data:', error);
+            showNotification('加载数据时发生错误', 'error');
         }
     }, [showNotification]);
 
     // 刷新数据
     const handleRefreshData = useCallback(async () => {
-        if (tableName) {
-            await loadData(tableName);
+        if (tableName && dataInfo) {
+            await loadAllData(tableName);
             showNotification('数据已刷新');
         }
-    }, [tableName, loadData, showNotification]);
+    }, [tableName, dataInfo, loadAllData, showNotification]);
 
-    // 获取单元格内容 - 使用 useMemo 优化性能
+    // 获取单元格内容 - 直接从内存数据中获取
     const getCellContent = useCallback((cell: Item): GridCell => {
         const [col, row] = cell;
-        
+
+        // 行号列（第0列）
         if (col === 0) {
             return {
                 kind: GridCellKind.RowID,
@@ -138,7 +155,7 @@ export const App: React.FC = () => {
             };
         }
         
-        if (row >= data.length || col >= columns.length) {
+        if (!dataInfo || row >= data.length || col > columns.length) {
             return {
                 kind: GridCellKind.Text,
                 allowOverlay: false,
@@ -146,9 +163,10 @@ export const App: React.FC = () => {
                 data: '',
             };
         }
-        
+
+        // 直接从内存数据中获取
         const dataRow = data[row];
-        const columnId = columns[col]?.id;
+        const columnId = columns[col - 1]?.id; // col-1 因为第0列是行号
         if (!columnId || !dataRow) {
             return {
                 kind: GridCellKind.Text,
@@ -157,7 +175,7 @@ export const App: React.FC = () => {
                 data: '',
             };
         }
-        
+
         const cellValue = dataRow[columnId];
         const displayValue = cellValue !== null && cellValue !== undefined ? String(cellValue) : '';
         
@@ -167,9 +185,7 @@ export const App: React.FC = () => {
             displayData: displayValue,
             data: displayValue,
         };
-    }, [data, columns]);
-
-    // 优化主题配置
+    }, [dataInfo, columns, data]);    // 优化主题配置
     const gridTheme = useMemo(() => ({
         accentColor: "#3b82f6",
         accentLight: "#dbeafe",
@@ -230,7 +246,7 @@ export const App: React.FC = () => {
                 <div className="text-sm text-gray-600">
                     {currentFilePath ? (
                         <span>
-                            文件: {fileName} | 行数: {data.length}
+                            文件: {fileName} | 行数: {data.length} | 模式: 内存
                         </span>
                     ) : (
                         <span>未选择文件</span>
@@ -244,7 +260,14 @@ export const App: React.FC = () => {
                     <div className="w-full h-full">
                         <DataEditor
                             getCellContent={getCellContent}
-                            columns={columns}
+                            columns={[
+                                {
+                                    title: "行号",
+                                    id: "rowidx",
+                                    width: 80,
+                                },
+                                ...columns
+                            ]}
                             rows={data.length}
                             width={windowSize.width}
                             height={windowSize.height - 80} // 减去工具栏高度
@@ -271,7 +294,7 @@ export const App: React.FC = () => {
                             }}
                             rightElement={
                                 <div className="bg-gray-50 border-l border-gray-200 p-2 text-xs text-gray-500">
-                                    数据预览（前 10,000 行）
+                                    内存模式 - 所有数据已载入 ({data.length} 行)
                                 </div>
                             }
                         />
